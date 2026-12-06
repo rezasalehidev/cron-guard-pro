@@ -1,0 +1,67 @@
+{
+  "name": "cron-guard-pro",
+  "version": "0.1.0",
+  "description": "Zero-dependency Cron Job Overlap Prevention & Distributed Lock Guard for Node.js — Redis distributed locking, lock renewal heartbeat, AbortSignal job timeouts, retry backoff, execution history tracking, and multi-worker coordination.",
+  "keywords": [
+    "cron",
+    "cron-guard",
+    "distributed-lock",
+    "redis-lock",
+    "mutex",
+    "node-cron",
+    "scheduler",
+    "timeout",
+    "retry",
+    "multi-worker",
+    "overlap-prevention",
+    "typescript"
+  ],
+  "license": "MIT",
+  "author": "rezasalehidev <rezasalehidev@gmail.com>",
+  "homepage": "https://github.com/rezasalehidev/cron-guard-pro#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rezasalehidev/cron-guard-pro.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rezasalehidev/cron-guard-pro/issues"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "screenshots": "node scripts/capture-screenshots.mjs",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "pnpm run clean && pnpm run typecheck && pnpm run test && pnpm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
