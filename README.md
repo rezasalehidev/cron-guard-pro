@@ -33,7 +33,10 @@ If a cron job runs every minute (`* * * * *`), and one execution takes **75 seco
 - **Redis Distributed Lock** — Uses atomic Lua `SET ... PX ... NX`, owner-verified `DEL`, and periodic `PEXPIRE` heartbeat renewal so long-running jobs never lose their lock prematurely. Works with **ioredis**, **node-redis (v4/v5)**, or custom Redis adapters.
 - **Job Timeouts (`AbortSignal`)** — Aborts slow jobs automatically after `timeoutMs`, emits `JobTimeoutError`, and releases the lock immediately.
 - **Retry & Backoff** — Retries transient failures with `'fixed'`, `'linear'`, or `'exponential'` backoff, optional jitter, and `retryIf` predicates.
-- **Execution Telemetry** — Tracks live `running` / `idle` status, `successCount`, `errorCount`, `timeoutCount`, `skippedCount`, `totalRetries`, `durationMs`, and bounded run history per job.
+- **Execution Telemetry & Exports** — Tracks live `running` / `idle` status, `successCount`, `errorCount`, `timeoutCount`, `skippedCount`, `totalRetries`, `consecutiveFailures`, `durationMs`, and bounded run history per job, plus structured `checkHealth()` reports and Prometheus exposition (`getPrometheusMetrics()`).
+- **Circuit Breaker & Pause/Resume** — Trips after consecutive failures (`'closed'` → `'open'` → `'half-open'`) to stop hammering failing dependencies, with manual `pauseJob()` / `resumeJob()` controls.
+- **Distributed Cooldown (`cooldownMs`)** — Enforces a shared post-execution cooldown window across Redis or memory locks to prevent duplicate runs from multi-worker clock skew.
+- **Graceful Shutdown & Lock-Loss Protection** — Stops scheduled intervals, drains or aborts active runs within `gracePeriodMs`, supports external `AbortSignal`s and `abortJob()`, and optionally aborts if a distributed lease is lost (`abortOnLockLost`).
 - **Scheduler Agnostic** — Drop-in `guard.wrap()` works with `node-cron`, `cron`, `croner`, `@nestjs/schedule`, BullMQ, or built-in `guard.scheduleInterval()`.
 
 ---
@@ -111,6 +114,90 @@ const syncStats = await guard.getJobStatus('nightly-billing');
 //   lastDurationMs: 1840,
 //   history: [...]
 // }
+```
+
+---
+
+## Circuit Breaker & Operational Pause/Resume
+
+Protect failing downstream APIs from repeated cron ticks and pause jobs during maintenance windows:
+
+```typescript
+const guard = createCronGuard({
+  circuitBreaker: {
+    failureThreshold: 3,
+    resetTimeoutMs: 60_000,
+    countTimeouts: true,
+  },
+  hooks: {
+    onCircuitOpen: ({ jobName, nextAttemptAt }) =>
+      console.warn(`Circuit opened for ${jobName} until ${nextAttemptAt}`),
+    onCircuitClose: ({ jobName }) =>
+      console.info(`Circuit recovered for ${jobName}`),
+  },
+});
+
+guard.pauseJob('erp-sync');   // Skips runs with JobPausedError
+guard.resumeJob('erp-sync');  // Resumes normal execution
+guard.resetCircuit('erp-sync');
+```
+
+---
+
+## Distributed Cooldown (Clock-Skew Protection)
+
+Prevent two workers with slightly skewed clocks from executing the same fast tick back-to-back:
+
+```typescript
+cron.schedule('* * * * *', guard.wrap('minute-digest', sendDigest, {
+  cooldownMs: 10_000,          // Shared cooldown across Redis/memory workers
+  cooldownApplyOn: 'success',  // 'success' (default) | 'always'
+}));
+```
+
+---
+
+## Graceful Shutdown, Abort Signals & Lock-Loss Protection
+
+Drain active jobs cleanly on `SIGTERM`, cancel hung jobs on demand, or abort immediately if a worker loses its lease:
+
+```typescript
+const guard = createCronGuard({
+  lockAdapter,
+  abortOnLockLost: true,
+  hooks: {
+    onLockLost: ({ jobName, workerId }) =>
+      console.error(`Lost distributed lock for ${jobName} on ${workerId}`),
+  },
+});
+
+// Cancel a specific running job or pass an external AbortSignal
+guard.abortJob('heavy-export', 'cancelled by admin');
+
+// Graceful shutdown in SIGTERM handler
+process.on('SIGTERM', async () => {
+  const result = await guard.shutdown({ gracePeriodMs: 15_000, abortOnTimeout: true });
+  console.log('CronGuard shutdown:', result);
+});
+```
+
+---
+
+## Health Checks & Prometheus Metrics
+
+Expose structured health diagnostics and Prometheus `/metrics` output with zero extra dependencies:
+
+```typescript
+// Readiness / liveness report for /health
+const health = await guard.checkHealth({
+  maxConsecutiveFailures: 3,
+  maxErrorRate: 0.5,
+  maxStaleMs: { 'nightly-billing': 25 * 60 * 60 * 1000 },
+});
+// health.status: 'healthy' | 'degraded' | 'unhealthy'
+
+// Prometheus text exposition format (0.0.4) for /metrics
+const prometheusText = await guard.getPrometheusMetrics({ prefix: 'cron_guard_' });
 ```
 
 ---

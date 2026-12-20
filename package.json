@@ -1,6 +1,6 @@
 {
   "name": "cron-guard-pro",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency Cron Job Overlap Prevention & Distributed Lock Guard for Node.js — Redis distributed locking, lock renewal heartbeat, AbortSignal job timeouts, retry backoff, execution history tracking, and multi-worker coordination.",
   "keywords": [
     "cron",

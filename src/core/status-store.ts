@@ -11,10 +11,12 @@ interface MutableMetrics {
   timeoutCount: number;
   skippedCount: number;
   totalRetries: number;
+  consecutiveFailures: number;
   activeWorkerId: string | null;
   lastOutcome: JobRunRecord['outcome'] | null;
   lastRunStartedAt: string | null;
   lastFinishedAt: string | null;
+  lastSuccessAt: string | null;
   lastDurationMs: number | null;
   lastErrorMessage: string | null;
   history: JobRunRecord[];
@@ -30,10 +32,12 @@ function createEmptyMetrics(jobName: string): MutableMetrics {
     timeoutCount: 0,
     skippedCount: 0,
     totalRetries: 0,
+    consecutiveFailures: 0,
     activeWorkerId: null,
     lastOutcome: null,
     lastRunStartedAt: null,
     lastFinishedAt: null,
+    lastSuccessAt: null,
     lastDurationMs: null,
     lastErrorMessage: null,
     history: [],
@@ -81,14 +85,18 @@ export class MemoryStatusStore implements StatusStore {
     switch (record.outcome) {
       case 'success':
         entry.successCount += 1;
+        entry.consecutiveFailures = 0;
+        entry.lastSuccessAt = record.finishedAt;
         entry.lastErrorMessage = null;
         break;
       case 'timeout':
         entry.timeoutCount += 1;
+        entry.consecutiveFailures += 1;
         entry.lastErrorMessage = record.errorMessage;
         break;
       case 'error':
         entry.errorCount += 1;
+        entry.consecutiveFailures += 1;
         entry.lastErrorMessage = record.errorMessage;
         break;
       case 'skipped':

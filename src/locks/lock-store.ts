@@ -7,6 +7,10 @@ export function buildLockKey(prefix: string, jobName: string): string {
   return `${prefix}${jobName}`;
 }
 
+export function buildCooldownKey(prefix: string, jobName: string): string {
+  return `${prefix}cooldown:${jobName}`;
+}
+
 export function buildLockToken(workerId: string, runId: string): string {
   return `${workerId}::${runId}`;
 }
